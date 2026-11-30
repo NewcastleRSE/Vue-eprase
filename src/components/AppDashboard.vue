@@ -210,6 +210,7 @@ import AppLogo from './AppLogo'
 import { saveAs } from 'file-saver-es'
 import { assessmentStore } from '../stores/assessment'
 import dayjs from 'dayjs'
+import { useSocketIO } from '@hlf01/vue3-socket.io'
 
 export default {
   name: 'AssessmentDashboard',
@@ -244,11 +245,16 @@ export default {
   data() {
     return {
       dashboardData: null,
-      institutions: [],
-      archiveStarted: false,
+      institutions: [],      
       archiveMessage: null,
       archiveFeedback: [],
-      archiveError: null
+      archiveError: null,
+      // Socket progress reporting for upload feature
+      socketIO: null,
+      archiveStarted: false,
+      archiveComplete: false,
+      progress: 0,
+      uploadTaskId: null,
     }
   },
   methods: {
@@ -337,6 +343,9 @@ export default {
     },    
     async saveCompletedReportsToArchive() {
       console.group('saveCompletedReportsToArchive()')
+      this.isRunning = true
+      this.isComplete = false
+      this.progress = 0
       this.archiveStarted = true 
       const archiveVersion = appSettingsStore().archiveVersion
       const archiveYear = appSettingsStore().archiveYear
@@ -344,19 +353,26 @@ export default {
         eprase_version: archiveVersion,
         year: archiveYear
       }})
-      if (response.status < 400) {
-        // Expect data payload of form { message: <status message>, content: [<detail1>, <detail2>...] }
-        this.archiveMessage = response.data.message
-        this.archiveFeedback = response.data.content
-      } else {
-        // Errors come with <message> 
-        this.archiveError = response.message
-      }
+      this.uploadTaskId = response.data.taskId
+      // if (response.status < 400) {
+      //   // Expect data payload of form { message: <status message>, content: [<detail1>, <detail2>...] }
+      //   this.archiveMessage = response.data.message
+      //   this.archiveFeedback = response.data.content
+      // } else {
+      //   // Errors come with <message> 
+      //   this.archiveError = response.message
+      // }
       console.groupEnd()
     }
   },
   async mounted() {
     console.group('AssessmentDashboard mounted()')
+
+    this.socketIO = useSocketIO()
+    this.socketIO.subscribe('task:progress', (data) => {
+      console.log("Received:", data)
+    })
+
     let wasError = false
     // Institution list for CSV audit download selector
     const instResponse = await this.getInstitutions()
@@ -382,7 +398,7 @@ export default {
     console.groupEnd()
   },
   beforeUnmount() {
-    console.group('AssessmentDashboard beforeUnmount()')
+    console.group('AssessmentDashboard beforeUnmount()')    
     console.groupEnd()
   },
   errorCaptured(...args) {
