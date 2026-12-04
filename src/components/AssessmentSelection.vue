@@ -295,7 +295,7 @@ export default {
           return accumulator
         }, {})
         // Don't offer ePrescribing system codes which already have 2 assessments         
-        const validEpSystems = response.data.data.filter(ep => !Object.keys(frequencyCounts).includes(ep.documentId) || frequencyCounts[ep.documentId] < 2)       
+        const validEpSystems = response.data.data.filter(ep => ep.name == 'Other' || !Object.keys(frequencyCounts).includes(ep.documentId) || frequencyCounts[ep.documentId] < 2)       
         epSystems = validEpSystems.map(ep => { return { value: ep.documentId, label: ep.name } })
         // Make sure 'Other' appears at the end of the list for user friendliness (system names are sorted alphabetically)
         const otherIdx = epSystems.findIndex(ep => ep.label == 'Other')
@@ -308,8 +308,16 @@ export default {
     },
     changedEpSystem(newValue, oldValue) {
       this.isOtherEpSystem = newValue.label == 'Other'
-      this.paediatricAssessmentAllowed = this.allPossibleAssessments.filter(pa => pa.patient_type == 'Paediatric' && pa.ep_service.documentId == newValue.value).length == 0
-      this.adultAssessmentAllowed = this.allPossibleAssessments.filter(pa => pa.patient_type == 'Adult' && pa.ep_service.documentId == newValue.value).length == 0       
+      if (!this.isOtherEpSystem) {
+        // If 'Other' is selected we need to validate on submission of the form - any number of other distinct systems are allowed, but not:
+        // (a) values of 'other_ep_system' which match values in the list OR
+        // (b) values of 'other_ep_system' matching a previous 'Other' assessment of the same patient type
+        // This is going to need some fuzzy matching and will not be foolproof - it might be a better option to have a 'My system is not in the list' button which will 
+        // contact support for the system name to be added within 48 hours?  That is, remove 'Other' as an option altogether - David 04/12/2026
+        //TODO add a validation rule in this file (cf scenarioCompletionValidator in AssessmentScenario.vue) which applies fuzzy match to 'other_ep_system'
+        this.paediatricAssessmentAllowed = this.allPossibleAssessments.filter(pa => pa.patient_type == 'Paediatric' && pa.ep_service.documentId == newValue.value).length == 0
+        this.adultAssessmentAllowed = this.allPossibleAssessments.filter(pa => pa.patient_type == 'Adult' && pa.ep_service.documentId == newValue.value).length == 0
+      }             
     },
     convertDate(d, useTime) {
       return isoToUkDate(d, useTime)
