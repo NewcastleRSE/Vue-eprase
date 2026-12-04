@@ -296,7 +296,7 @@ export default {
           return accumulator
         }, {})
         // Don't offer ePrescribing system codes which already have 2 assessments         
-        const validEpSystems = response.data.data.filter(ep => !Object.keys(frequencyCounts).includes(ep.documentId) || frequencyCounts[ep.documentId] < 2)       
+        const validEpSystems = response.data.data.filter(ep => ep.label == 'Other' || !Object.keys(frequencyCounts).includes(ep.documentId) || frequencyCounts[ep.documentId] < 2)       
         epSystems = validEpSystems.map(ep => { return { value: ep.documentId, label: ep.name } })
         // Added 30/10/2026 David - aid to the fuzzy match validator for epSystem names entered when 'Other' selected
         this.packedEpOptions = validEpSystems.map(ep => ep.name).join('|')

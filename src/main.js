@@ -16,7 +16,6 @@ import { router } from './router'
 import { authenticationStore } from './stores/authentication.js'
 import { isStagingSite, apiUrl } from './helpers/utils.js'
 import Vue3SocketIO from '@hlf01/vue3-socket.io'
-import { SocketIO } from 'socket.io-client'
 
 // Strip out most debugging information in production version (leaves console.warn and console.error)
 // 30/03/2026 David - leave debugging trace information in for staging site, only strip out on actual production server
@@ -36,8 +35,8 @@ pinia.use(({ store }) => {
 })
 
 const socketIO = new Vue3SocketIO({
-  debug: true,
-  connection: SocketIO(apiUrl()),
+  debug: process.env.NODE_ENV !== 'production',
+  connection: apiUrl()
 })
 
 axios.defaults.baseURL = process.env.BASE_URL
