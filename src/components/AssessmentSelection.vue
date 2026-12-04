@@ -145,7 +145,7 @@
             :label="embolden('Name of ePrescribing system', true)"
             :debounce="200" 
             :messages="{required: 'Other ePrescribing system name is required'}" 
-            :rules="['required', 'fieldIsOther:selection.epService']" />
+            :rules="['required', 'fieldIsOther:selection.epService', otherEpSystemValidator]" />
           <RadiogroupElement name="patientType"
             :label="embolden('For patient type', true)"      
             :items="[
@@ -194,12 +194,25 @@
 
 <script>
 
+import Fuse from 'fuse.js'
 import { mapState } from 'pinia'
 import { rootStore } from '../stores/root'
 import { assessmentStore } from '../stores/assessment'
 import { authenticationStore } from '../stores/authentication'
 import { isoToUkDate } from '../helpers/utils'
 import { assessmentListener } from '../helpers/audit'
+
+const otherEpSystemValidator = class extends Validator {
+  get msg() {
+    return 'This system is in the dropdown list, or has been used already'
+  }
+  // Validates 'other_ep_system' value fuzzily against the entire list of dropdown values, and against any other assessments
+  // done with an 'Other' system with the same/fuzzily matched value
+  check(value) {
+    console.debug('otherEpSystemValidator() validator entered with', value)
+    
+  }
+}
 
 export default {
   name: 'AssessmentSelection',  
@@ -237,7 +250,8 @@ export default {
       isOtherEpSystem: false,
       adultAssessmentAllowed: true,
       paediatricAssessmentAllowed: true,
-      continuingExistingAssessment: false
+      continuingExistingAssessment: false,
+      otherEpSystemValidator
     }
   },
   emits: ['jumpToStep'],

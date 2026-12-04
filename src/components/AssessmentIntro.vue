@@ -430,6 +430,7 @@ export default {
       const catResponse = await this.getCategoryDetails()
       wasError = await this.errorResponder(catResponse)
     }
+    //TODO get the ePrescribing system names here, store in assessment data as for categories etc
     if (!wasError) {
       const instResponse = await this.getAssessmentsForInstitution()
       wasError = await this.errorResponder(instResponse)
