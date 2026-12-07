@@ -210,7 +210,8 @@ import AppLogo from './AppLogo'
 import { saveAs } from 'file-saver-es'
 import { assessmentStore } from '../stores/assessment'
 import dayjs from 'dayjs'
-import { useSocketIO } from '@hlf01/vue3-socket.io'
+import { apiUrl } from '../helpers/utils'
+import { io } from 'socket.io-client'
 
 export default {
   name: 'AssessmentDashboard',
@@ -250,7 +251,7 @@ export default {
       archiveFeedback: [],
       archiveError: null,
       // Socket progress reporting for upload feature
-      socketIO: null,
+      socket: null,
       archiveStarted: false,
       archiveComplete: false,
       progress: 0,
@@ -368,8 +369,11 @@ export default {
   async mounted() {
     console.group('AssessmentDashboard mounted()')
 
-    this.socketIO = useSocketIO()
-    this.socketIO.subscribe('task:progress', (data) => {
+    this.socket = io(apiUrl(), {
+      auth: { token: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJ1c2VySWQiOiIxIiwic2Vzc2lvbklkIjoiNWY5NmZmOTFhOTBjZWE1YTI0MzEyYzZhNDU1NzJiYTkiLCJ0eXBlIjoiYWNjZXNzIiwiaWF0IjoxNzk2NjYyNDAzLCJleHAiOjE3OTY2NzY4MDN9.l6vLQXp5ppy-nIIdedr1zxA1BufZp1P27qg36ndJd5s'},
+      transports: ['websocket', 'polling']
+    })
+    this.socket.on('task:progress', (data) => {
       console.log("Received:", data)
     })
 

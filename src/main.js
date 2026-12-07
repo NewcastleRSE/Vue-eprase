@@ -14,8 +14,7 @@ import Vueform from '@vueform/vueform'
 import vueformConfig from '../vueform.config'
 import { router } from './router'
 import { authenticationStore } from './stores/authentication.js'
-import { isStagingSite, apiUrl } from './helpers/utils.js'
-import Vue3SocketIO from '@hlf01/vue3-socket.io'
+import { isStagingSite } from './helpers/utils.js'
 
 // Strip out most debugging information in production version (leaves console.warn and console.error)
 // 30/03/2026 David - leave debugging trace information in for staging site, only strip out on actual production server
@@ -34,11 +33,6 @@ pinia.use(({ store }) => {
   store.router = markRaw(router)
 })
 
-const socketIO = new Vue3SocketIO({
-  debug: process.env.NODE_ENV !== 'production',
-  connection: apiUrl()
-})
-
 axios.defaults.baseURL = process.env.BASE_URL
 axios.defaults.headers.common['Content-Type'] = 'application/json'
 axios.defaults.mode = 'no-cors'
@@ -46,7 +40,7 @@ axios.defaults.withCredentials = true
 
 console.debug('Window location hostname', window.location.hostname)
 
-app.use(pinia).use(VueAxios, axios).use(router).use(Vueform, vueformConfig).use(socketIO)
+app.use(pinia).use(VueAxios, axios).use(router).use(Vueform, vueformConfig)
 
 // hides default console message
 app.config.productionTip = false
