@@ -115,19 +115,43 @@
               </div>
               <div class="tab-pane fade mt-4" id="archive-reports-content" role="tabpanel" tabindex="2">
                 <button name="archive-reports-btn" class="col-4 btn btn-primary" 
-                  :disabled="archiveStarted" @click="saveCompletedReportsToArchive()"
+                  :disabled="archiveState.stage != 0" @click="saveCompletedReportsToArchive()"
                 >Save Current Reports to Archive</button>
-                <div class="alert alert-danger mt-4" v-if="archiveError != null">
-                  <span class="fw-bold">{{ archiveError }}</span>
+                <div class="alert alert-info mt-4" v-if="archiveState.stage >= 1">
+                  <span class="fw-bold">{{ archiveState.message }}</span>
                 </div>
-                <div class="mt-4" v-if="archiveError == null && archiveMessage != null">
-                  <span class="fw-bold">{{ archiveMessage }}</span>
+                <div class="alert alert-info mt-2" v-if="archiveState.stage >= 2">
+                  <span class="fw-bold">{{ archiveState.message }}</span>
                 </div>
-                <div class="mt-4" v-if="archiveError == null && archiveFeedback.length > 0">
-                  <ul class="list-group">
-                    <li v-for="af in archiveFeedback">{{ af }}</li>
+                <div class="mt-2" v-if="archiveState.stage >= 3">
+                  <div class="alert alert-info mt-2">
+                    <span class="fw-bold">Compiling reports and converting to PDF...</span>
+                  </div>
+                  <div class="progress mt-2" role="progressbar" aria-label="Extraction progress indicator" aria-valuenow="0" aria-valuemin="0" aria-valuemax="100">
+                    <div class="progress-bar" :style="'width: ' + archiveState.extractPercent + '%'"></div>
+                  </div>
+                  <ul ref="extractFeedback" class="list-group mt-2">
                   </ul>
+                  <div class="alert alert-info mt-2" v-if="archiveState.stage > 3">
+                    <span class="fw-bold">Done</span>
+                  </div>
                 </div>
+                <div class="mt-2" v-if="archiveState.stage >= 4">
+                  <div class="alert alert-info mt-2">
+                    <span class="fw-bold">Uploading PDF files to ePRaSE Azure Blob Store...</span>
+                  </div>
+                  <div class="progress mt-2" role="progressbar" aria-label="Extraction progress indicator" aria-valuenow="0" aria-valuemin="0" aria-valuemax="100">
+                    <div class="progress-bar" :style="'width: ' + archiveState.uploadPercent + '%'"></div>
+                  </div>
+                  <ul ref="uploadFeedback" class="list-group mt-2">
+                  </ul>
+                  <div class="alert alert-info mt-2" v-if="archiveState.stage > 4">
+                    <span class="fw-bold">Done</span>
+                  </div>
+                </div>
+                <div class="alert alert-info mt-2" v-if="archiveState.stage == 5">
+                  <span class="fw-bold">Report archiving complete</span>
+                </div>                
               </div>
               <div class="tab-pane fade mt-4" id="audit-log-export-content" role="tabpanel" tabindex="3">
                 <Vueform ref="exportAuditForm">
@@ -237,6 +261,12 @@ export default {
     },
     exportAuditDate2() {
       return this.$refs.exportAuditDate2Ref.value
+    },
+    extractPdfFeedbackUl() {
+      return this.$refs.extractFeedback
+    },
+    uploadPdfFeedbackUl() {
+      return this.$refs.uploadFeedback
     }
   },
   components: {
@@ -247,17 +277,22 @@ export default {
   data() {
     return {
       dashboardData: null,
-      institutions: [],      
-      archiveMessage: null,
-      archiveFeedback: [],
-      archiveError: null,
+      institutions: [],            
       // Socket progress reporting for upload feature
       socket: null,
-      connected: false,
-      archiveStarted: false,
-      archiveComplete: false,
-      progress: 0,
-      uploadTaskId: null,
+      archiveState: {
+        // 0 = not started 
+        // 1 = authentication to Puppeteer
+        // 2 = extraction of records
+        // 3 = writing of pdfs to disk
+        // 4 = upload of pdfs to Azure
+        // 5 = process complete
+        stage: 0,
+        extractPercent: 0,
+        uploadPercent: 0,
+        message: '',
+        wasError: false
+      }
     }
   },
   methods: {
@@ -345,35 +380,35 @@ export default {
       console.groupEnd()
     },    
     async saveCompletedReportsToArchive() {
-      console.group('saveCompletedReportsToArchive()')
-      this.isRunning = true
-      this.isComplete = false
-      this.progress = 0
-      this.archiveStarted = true 
+      console.group('saveCompletedReportsToArchive()')      
       const archiveVersion = appSettingsStore().archiveVersion
       const archiveYear = appSettingsStore().archiveYear
       const response = await this.apiCall('archive-reports', 'POST', { data: {
         eprase_version: archiveVersion,
         year: archiveYear
       }})
-      this.uploadTaskId = response.data.taskId
-      // if (response.status < 400) {
-      //   // Expect data payload of form { message: <status message>, content: [<detail1>, <detail2>...] }
-      //   this.archiveMessage = response.data.message
-      //   this.archiveFeedback = response.data.content
-      // } else {
-      //   // Errors come with <message> 
-      //   this.archiveError = response.message
-      // }
       console.groupEnd()
     },
     bindEvents() {
       this.socket.on('report-archive:progress', (data) => {
-        console.log('#############', data, '#############')
+        console.debug('############# progress handler, data', data, '#############')
+        this.archiveState = data
+        const ul = this.archiveState.stage == 3 ? this.extractPdfFeedbackUl() : (this.archiveState.stage == 4 ? this.uploadPdfFeedbackUl() : null)
+        if (ul != null) {        
+          const li = document.createElement(li)
+          li.className = 'list-group-item alert ' + (this.archiveStage.wasError ? 'alert-danger' : 'alert-info')
+          li.innerHtml = this.archiveState.message
+          ul.appendChild(li)
+        }
+      })
+      this.socket.on('report-archive:complete', (data) => {
+        console.log('############# complete handler, data', data, '#############')
+        this.archiveState = data
       })
     },
     unbindEvents() {
-      this.socket.off('report-archive:progress')      
+      this.socket.off('report-archive:progress')     
+      this.socket.off('report-archive:complete') 
     }
   },
   async mounted() {
