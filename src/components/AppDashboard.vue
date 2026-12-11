@@ -209,6 +209,7 @@ import LoginInfo from './LoginInfo'
 import AppLogo from './AppLogo'
 import { saveAs } from 'file-saver-es'
 import { assessmentStore } from '../stores/assessment'
+import { authenticationStore } from '../stores/authentication'
 import dayjs from 'dayjs'
 import { apiUrl } from '../helpers/utils'
 import { io } from 'socket.io-client'
@@ -252,6 +253,7 @@ export default {
       archiveError: null,
       // Socket progress reporting for upload feature
       socket: null,
+      connected: false,
       archiveStarted: false,
       archiveComplete: false,
       progress: 0,
@@ -364,18 +366,24 @@ export default {
       //   this.archiveError = response.message
       // }
       console.groupEnd()
+    },
+    bindEvents() {
+      this.socket.on('report-archive:progress', (data) => {
+        console.log('#############', data, '#############')
+      })
+    },
+    unbindEvents() {
+      this.socket.off('report-archive:progress')      
     }
   },
   async mounted() {
+
     console.group('AssessmentDashboard mounted()')
 
-    this.socket = io(apiUrl(), {
-      auth: { token: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJ1c2VySWQiOiIxIiwic2Vzc2lvbklkIjoiNWY5NmZmOTFhOTBjZWE1YTI0MzEyYzZhNDU1NzJiYTkiLCJ0eXBlIjoiYWNjZXNzIiwiaWF0IjoxNzk2NjYyNDAzLCJleHAiOjE3OTY2NzY4MDN9.l6vLQXp5ppy-nIIdedr1zxA1BufZp1P27qg36ndJd5s'},
-      transports: ['websocket', 'polling']
-    })
-    this.socket.on('task:progress', (data) => {
-      console.log("Received:", data)
-    })
+    this.socket = io(apiUrl().replace('/api', ''), {
+      transports: ['websocket'],
+      auth: { strategy: 'jwt', token: authenticationStore().token }})    
+    this.bindEvents()
 
     let wasError = false
     // Institution list for CSV audit download selector
@@ -402,7 +410,8 @@ export default {
     console.groupEnd()
   },
   beforeUnmount() {
-    console.group('AssessmentDashboard beforeUnmount()')    
+    console.group('AssessmentDashboard beforeUnmount()') 
+    this.unbindEvents()   
     console.groupEnd()
   },
   errorCaptured(...args) {
