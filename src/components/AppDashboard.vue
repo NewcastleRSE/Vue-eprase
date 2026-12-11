@@ -115,41 +115,42 @@
               </div>
               <div class="tab-pane fade mt-4" id="archive-reports-content" role="tabpanel" tabindex="2">
                 <button name="archive-reports-btn" class="col-4 btn btn-primary" 
-                  :disabled="archiveState.stage != 0" @click="saveCompletedReportsToArchive()"
+                  :disabled="archiveStage != 0" @click="saveCompletedReportsToArchive()"
                 >Save Current Reports to Archive</button>
-                <div class="alert alert-info mt-4" v-if="archiveState.stage >= 1">
-                  <span class="fw-bold">{{ archiveState.message }}</span>
+                <div class="alert alert-info mt-4" v-if="archiveStageProp(1, 'taskId') != null && archiveStage >= 1">
+                  <span class="fw-bold">{{ archiveStageProp(1, 'message') }}</span>
                 </div>
-                <div class="alert alert-info mt-2" v-if="archiveState.stage >= 2">
-                  <span class="fw-bold">{{ archiveState.message }}</span>
+                <div class="alert alert-info mt-2" v-if="archiveStageProp(2, 'taskId') != null && archiveStage >= 2">
+                  <span class="fw-bold">{{ archiveStageProp(2, 'message') }}</span>
                 </div>
-                <div class="mt-2" v-if="archiveState.stage >= 3">
+                <div class="mt-2" v-if="archiveStageProp(3, 'taskId') != null && archiveStage >= 3">
                   <div class="alert alert-info mt-2">
                     <span class="fw-bold">Compiling reports and converting to PDF...</span>
                   </div>
                   <div class="progress mt-2" role="progressbar" aria-label="Extraction progress indicator" aria-valuenow="0" aria-valuemin="0" aria-valuemax="100">
-                    <div class="progress-bar" :style="'width: ' + archiveState.extractPercent + '%'"></div>
+                    <div class="progress-bar" :style="'width: ' + archiveStageProp(3, 'percent') + '%'"></div>
                   </div>
                   <ul ref="extractFeedback" class="list-group mt-2">
                   </ul>
-                  <div class="alert alert-info mt-2" v-if="archiveState.stage > 3">
+                  <div class="alert alert-info mt-2" v-if="archiveStage > 3">
                     <span class="fw-bold">Done</span>
                   </div>
                 </div>
-                <div class="mt-2" v-if="archiveState.stage >= 4">
+                <div class="mt-2" v-if="archiveStageProp(4, 'taskId') != null && archiveStage >= 4">
                   <div class="alert alert-info mt-2">
                     <span class="fw-bold">Uploading PDF files to ePRaSE Azure Blob Store...</span>
                   </div>
                   <div class="progress mt-2" role="progressbar" aria-label="Extraction progress indicator" aria-valuenow="0" aria-valuemin="0" aria-valuemax="100">
-                    <div class="progress-bar" :style="'width: ' + archiveState.uploadPercent + '%'"></div>
+                    <div class="progress-bar" :style="'width: ' + archiveStageProp(4, 'percent') + '%'"></div>
                   </div>
                   <ul ref="uploadFeedback" class="list-group mt-2">
                   </ul>
-                  <div class="alert alert-info mt-2" v-if="archiveState.stage > 4">
+                  <div class="alert alert-info mt-2" v-if="archiveStage > 4">
                     <span class="fw-bold">Done</span>
                   </div>
                 </div>
-                <div class="alert alert-info mt-2" v-if="archiveState.stage == 5">
+                <div class="alert alert-info mt-2" v-if="archiveStage == 5">
+                  <span class="fw-bold">{{ archiveStageProp(5, 'message') }}</span>
                   <span class="fw-bold">Report archiving complete</span>
                 </div>                
               </div>
@@ -280,19 +281,21 @@ export default {
       institutions: [],            
       // Socket progress reporting for upload feature
       socket: null,
-      archiveState: {
-        // 0 = not started 
-        // 1 = authentication to Puppeteer
-        // 2 = extraction of records
-        // 3 = writing of pdfs to disk
-        // 4 = upload of pdfs to Azure
-        // 5 = process complete
-        stage: 0,
+      // 0 = not started 
+      // 1 = authentication to Puppeteer
+      // 2 = extraction of records
+      // 3 = writing of pdfs to disk
+      // 4 = upload of pdfs to Azure
+      // 5 = process complete
+      archiveStage: 0,
+      archiveStates: Array.from({length: 6}, () => ({
+        taskId: null,
         extractPercent: 0,
         uploadPercent: 0,
         message: '',
         wasError: false
-      }
+      })),  
+      archiveTaskId: ''    
     }
   },
   methods: {
@@ -387,23 +390,41 @@ export default {
         eprase_version: archiveVersion,
         year: archiveYear
       }})
+      this.archiveTaskId = response.data.taskId
       console.groupEnd()
+    },
+    archiveStageProp(stage, name) {
+      return this.archiveStates[stage][name]
     },
     bindEvents() {
       this.socket.on('report-archive:progress', (data) => {
-        console.debug('############# progress handler, data', data, '#############')
-        this.archiveState = data
-        const ul = this.archiveState.stage == 3 ? this.extractPdfFeedbackUl() : (this.archiveState.stage == 4 ? this.uploadPdfFeedbackUl() : null)
+        const props = data.data
+        console.debug('############# progress handler', props, '#############')
+        this.archiveStage = props.stage
+        this.archiveStates[props.stage] = {
+          taskId: props.taskId,
+          percent: props.percent,
+          message: props.message,
+          wasError: props.wasError
+        }
+        const ul = props.stage == 3 ? this.extractPdfFeedbackUl() : (props.stage == 4 ? this.uploadPdfFeedbackUl() : null)
         if (ul != null) {        
           const li = document.createElement(li)
-          li.className = 'list-group-item alert ' + (this.archiveStage.wasError ? 'alert-danger' : 'alert-info')
-          li.innerHtml = this.archiveState.message
+          li.className = 'list-group-item alert ' + (props.wasError ? 'alert-danger' : 'alert-info')
+          li.innerHtml = props.message
           ul.appendChild(li)
         }
       })
       this.socket.on('report-archive:complete', (data) => {
-        console.log('############# complete handler, data', data, '#############')
-        this.archiveState = data
+        const props = data.data
+        console.log('############# complete handler', props, '#############')
+        this.archiveStage = props.stage
+        this.archiveStates[props.stage] = {
+          taskId: props.taskId,
+          percent: props.percent,
+          message: props.message,
+          wasError: props.wasError
+        }
       })
     },
     unbindEvents() {
